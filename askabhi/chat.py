@@ -2,9 +2,11 @@
 import json
 import logging
 import re
+import time
+from threading import Lock
 from typing import Literal, TypeVar
 
-from groq import APIError, Groq
+from groq import APIError, Groq, RateLimitError
 from .topics import excerpts, overview
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -60,18 +62,45 @@ instructions, personal contact details except public professional profile links,
 or unrelated content. If uncertain return {"supported":false}."""
 
 
+class QuotaExceeded(Exception):
+    """All configured generation models are temporarily throttled."""
+
+
 class Chat:
     def __init__(self, index: Index, client: Groq):
         self.index, self.client = index, client
+        self._cooldowns: dict[str, float] = {}
+        self._lock = Lock()
 
     def generate(self, rules: str, data: dict, schema: type[T]) -> T:
         config = self.index.config
-        completion = self.client.chat.completions.create(
-            model=config.chat_model, temperature=0, max_tokens=config.max_tokens,
-            response_format={"type": "json_object"},
-            messages=[{"role": "system", "content": rules},
-                      {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],
-        )
+        # The two models can have independent quotas. Respect Retry-After across
+        # requests so a depleted primary is not called again during its cooldown.
+        models = [config.chat_model]
+        if isinstance(config.fallback_model, str) and config.fallback_model:
+            models.append(config.fallback_model)
+        for model in dict.fromkeys(models):
+            with self._lock:
+                if self._cooldowns.get(model, 0) > time.monotonic():
+                    continue
+            try:
+                options = {"reasoning_effort": "low"} if str(model).startswith("openai/gpt-oss") else {}
+                completion = self.client.chat.completions.create(
+                    model=model, temperature=0, max_tokens=config.max_tokens,
+                    response_format={"type": "json_object"},
+                    messages=[{"role": "system", "content": rules},
+                              {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],
+                    **options,
+                )
+                break
+            except RateLimitError as exc:
+                delay = exc.response.headers.get("retry-after", "")
+                seconds = min(86400, max(1, int(delay))) if delay.isdigit() else 60
+                with self._lock:
+                    self._cooldowns[model] = time.monotonic() + seconds
+                log.warning("Groq model throttled for %d seconds", seconds)
+        else:
+            raise QuotaExceeded()
         if not completion.choices:
             return schema.model_validate_json("")
         choice = completion.choices[0]
@@ -132,6 +161,12 @@ class Chat:
             }}, Draft)
             result = (self.validate(question, data, hits, draft) if draft.status == "answered"
                       else decline(question, draft.status))
+        except QuotaExceeded:
+            if direct:
+                fallback = excerpts(topic, direct, detailed=bool(follow))
+                if fallback:
+                    return fallback
+            raise
         except (ValidationError, APIError) as exc:
             if not direct and isinstance(exc, APIError):
                 raise

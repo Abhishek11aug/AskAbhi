@@ -41,7 +41,18 @@ def overview(question: str, chunks: Iterable[Chunk], limit: int) -> list[Chunk]:
             files.append(name)
             remaining -= matched
     if remaining:
-        return []
+        # Match specific employers and named projects by heading rather than returning
+        # a generic overview. Never drop an unknown qualifier like "salary" or "CEO".
+        if len(remaining) > 5 or not any(len(word) >= 3 for word in remaining):
+            return []
+        candidates = []
+        for chunk in chunks:
+            heading = set(re.findall(r"\w+", normalize(chunk.heading)))
+            if files and chunk.file not in files:
+                continue
+            if remaining <= heading and not unsafe(chunk.passage, document=True):
+                candidates.append(chunk)
+        return candidates[:limit]
     if not files and words.intersection({"abhishek", "abhi", "अभिषेक", "yourself"}):
         files.append("about_me.md")
     elif files and re.search(r"(?:ba+re (?:me|mein|mai) (?:batao|btao)|about abhishek) .+", text):
@@ -65,6 +76,8 @@ def excerpts(question: str, chunks: list[Chunk], *, detailed: bool = False) -> R
     for c in chunks:
         sentences = re.split(r"(?<=\.)\s+(?=[A-Z])", c.text)
         sentence = " ".join(sentences[:2 if detailed else 1])
+        if len(chunks) == 1 and len(c.text) < 2000 and ".md" not in c.text and not unsafe(c.text):
+            sentence = c.text
         if c.part or not sentence.endswith(".") or unsafe(sentence):
             continue
         if sum(map(len, lines)) + len(sentence) > 2600:

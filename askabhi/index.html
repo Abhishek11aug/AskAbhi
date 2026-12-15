@@ -126,7 +126,11 @@ form.onsubmit = async event => {
       body: JSON.stringify({question, previous}), signal:request.signal
     });
     if (response.status === 429) {
-      reply.textContent = 'Please wait a minute before asking again.';
+      const error = await response.json();
+      reply.textContent = error.detail === 'Generation quota temporarily exhausted'
+        ? 'The AI service has reached its usage limit. Please try again later.'
+        : 'Please wait a minute before asking again.';
+      if (pending === request && !field.value) field.value = question;
       return;
     }
     if (!response.ok) throw Error();

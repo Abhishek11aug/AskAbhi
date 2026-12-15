@@ -15,7 +15,7 @@ from dotenv import dotenv_values
 import os
 from groq import APITimeoutError, Groq
 
-from .chat import Chat
+from .chat import Chat, QuotaExceeded
 from .documents import read_corpus
 from .index import Encoder, Index, cloud
 from .schema import Question, Response, Settings
@@ -113,6 +113,8 @@ def chat(body: Question, request: Request) -> Response:
         result = state.chat.answer(body.question, body.previous)
         log.info("Chat status=%s", result.status)
         return result
+    except QuotaExceeded:
+        raise HTTPException(429, "Generation quota temporarily exhausted") from None
     except (APITimeoutError, httpx.TimeoutException, TimeoutError):
         raise HTTPException(504, "Provider timeout") from None
     except Exception as exc:

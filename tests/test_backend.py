@@ -239,3 +239,28 @@ def test_repeated_follow_up_reuses_only_local_evidence(bot):
     assert response.sources == [previous.sources[0]]
     assert "sources" not in bot.generate.call_args_list[0].args[1]["previous"]
     bot.index.search.assert_not_called()
+
+
+def test_bny_follow_up_under_throttle(bot):
+    import httpx
+    from groq import RateLimitError
+    from askabhi.schema import PreviousTurn
+
+    chunk = bot.index.search.return_value[0].model_copy(update={
+        "file": "experience.md", "heading": "BNY — Intern",
+        "text": "Abhi interned at BNY. He used Java."
+    })
+    bot.index.chunks = {chunk.point_id: chunk}
+    bot.index.config.chat_model = "primary"
+    bot.index.config.fallback_model = "secondary"
+    request = httpx.Request("POST", "https://example.org")
+    response = httpx.Response(429, request=request, headers={"retry-after": "60"})
+    create = bot.client.chat.completions.create
+    create.side_effect = RateLimitError("rate limit", response=response, body=None)
+    previous = PreviousTurn(question="Work experience?", answer="He interned at BNY.")
+    for _ in range(2):
+        result = bot.answer("Tell me about his Bny experience", previous)
+        assert result.answer == chunk.text
+        assert result.sources[0].heading == chunk.heading
+    assert [call.kwargs["model"] for call in create.call_args_list] == ["primary", "secondary"]
+    bot.index.search.assert_not_called()

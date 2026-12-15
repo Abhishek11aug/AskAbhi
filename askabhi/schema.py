@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     cloudflare_api_token: SecretStr | None = None
     collection: str = "askabhi_bge_m3"
     chat_model: str = "openai/gpt-oss-120b"
+    fallback_model: str = "openai/gpt-oss-20b"
     embed_model: str = "@cf/baai/bge-m3"
     top_k: int = Field(5, ge=1, le=12)
     min_score: float = Field(.45, ge=0, le=1)
