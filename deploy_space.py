@@ -19,7 +19,7 @@ def main() -> None:
     if not config.groq_api_key or not config.cloudflare_api_token or not config.cloudflare_account_id:
         raise ValueError("Check credentials")
     chunks = read_corpus(Path("knowledge_base"), config.embed_model)
-    if any(unsafe(c.passage, document=True) for c in chunks):
+    if any(unsafe(c.passage) for c in chunks):
         raise ValueError("Unsafe document")
     manifest = {name: name for name in ["Dockerfile", ".dockerignore", "requirements.txt"]}
     manifest["README.md"] = "SPACE.md"

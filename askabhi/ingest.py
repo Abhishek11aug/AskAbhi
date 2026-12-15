@@ -20,7 +20,7 @@ def main() -> None:
         from .schema import Settings
         config = Settings()
         chunks = read_corpus(config.kb, config.embed_model)
-    if any(unsafe(c.passage, document=True) for c in chunks):
+    if any(unsafe(c.passage) for c in chunks):
         raise ValueError("Unsafe source")
     logging.info("Validated %d files and %d chunks", len({c.file for c in chunks}), len(chunks))
     if not args.check:

@@ -66,19 +66,6 @@ class Encoder:
         return vectors
 
 
-def retrieval_text(question: str) -> str:
-    """Expand Romanized Hindi topics that can rank poorly against English titles."""
-    topics = {
-        r"\b(padhai|padhayi|padai|padha|padhi|padhaai|padhayee)\b": "education studies university",
-        r"\b(naukri|nokri|kaam)\b": "work experience employment",
-        r"\b(shauk|shaukh)\b": "hobbies interests",
-        r"\b(seekh|seekh raha|sikh raha)\b": "learning",
-        r"पढ़ाई|पढ़ाई|शिक्षा": "education university",
-    }
-    hints = [topic for pattern, topic in topics.items() if re.search(pattern, question, re.I)]
-    return " ".join([question, *hints])
-
-
 class Index:
     """Only points matching the local Markdown snapshot may enter a prompt."""
 
@@ -123,8 +110,26 @@ class Index:
         return len(pending), len(stale)
 
     def search(self, question: str) -> list[Chunk]:
-        vector = self.encoder.encode([retrieval_text(question)])[0]
-        hits = self.db.query_points(self.name, query=vector, limit=self.config.top_k,
-                                    score_threshold=self.config.min_score,
-                                    with_payload=False).points
-        return [self.chunks[h.id] for h in hits if h.id in self.chunks]
+        return self.search_many([question])
+
+    def search_many(self, queries: list[str]) -> list[Chunk]:
+        """Batch the embeddings and interleave ranked hits without exceeding top_k."""
+        unique = list(dict.fromkeys(queries))[:self.config.top_k]
+        vectors = self.encoder.encode(unique)
+        requests = [models.QueryRequest(
+            query=v, limit=self.config.top_k, score_threshold=self.config.min_score,
+            with_payload=False,
+        ) for v in vectors]
+        results = self.db.query_batch_points(self.name, requests=requests)
+        selected: dict[str, Chunk] = {}
+        # Give each requested topic a chance before taking second-ranked hits.
+        for rank in range(self.config.top_k):
+            for result in results:
+                if rank >= len(result.points):
+                    continue
+                key = result.points[rank].id
+                if key in self.chunks:
+                    selected[key] = self.chunks[key]
+                if len(selected) == self.config.top_k:
+                    return list(selected.values())
+        return list(selected.values())

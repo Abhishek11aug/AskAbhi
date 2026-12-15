@@ -6,6 +6,10 @@ AskAbhi answers English, Hindi and Hinglish questions about Abhishek Goyal from 
 
 Open http://127.0.0.1:8000/ after starting the server. Press Enter to send and Shift+Enter for a new line. New chat clears the browser view and its one-turn memory. The previous answered exchange, including its hidden source references, stays in page memory and is submitted with the next question. Reloading clears it. The page shows only questions and answers. Each request is independent and the JSON API retains source metadata.
 
+### Streaming chat
+
+The page uses POST /api/v1/chat/stream with the same JSON body as the regular endpoint. The response uses Server-Sent Events over fetch. Progress arrives during planning, search, generation and verification. The server releases answer text only after validation. Append each delta's text and wait for done before saving the previous turn. Error events are terminal. A closed stream without done is incomplete.
+
 ## Render
 
 The render.yaml Blueprint uses one free Docker web service in Singapore. Connect this repository at https://dashboard.render.com/blueprint/new and supply the five provider settings marked sync false. Use a read-only Qdrant key for serving if available. Never add a Render management token to the service. The image contains the approved Markdown and serves both the UI and API. The collection must already be indexed. After editing the portfolio, synchronize the collection and push the updated source files. Free services can sleep after inactivity.
@@ -20,16 +24,15 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install -r requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 & $py -m askabhi.ingest --check
-& $py -m pytest -q
 ```
 
-The check and offline tests need no credentials or model downloads. The check reads the default knowledge_base folder or the shell's KB variable. Set that variable explicitly when previewing a custom path.
+The local check needs no credentials or model downloads. The check reads the default knowledge_base folder or the shell's KB variable. Set that variable explicitly when previewing a custom path.
 
 ## Connect the providers
 
 1. Edit the local `.env`. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN using the [Workers AI token guide](https://developers.cloudflare.com/workers-ai/get-started/rest-api/). Set GROQ_API_KEY, QDRANT_URL (the cluster HTTPS endpoint) and QDRANT_API_KEY. Use a dedicated collection. Keep secrets out of Markdown, source control and Postman. The application ignores APIKey.txt and LLM.py.
 2. Review the 12 portfolio documents, especially employer metrics and architecture, before cloud ingestion. Exclude anything you do not want visitors to see. The allowlist in askabhi/documents.py excludes README.md, OWNER_REVIEW.md, subdirectories and unlisted files. Removing an allowed file from the directory removes its indexed points on the next successful sync.
-3. Run the following in the same shell. Cloudflare receives approved passages during indexing and the screened question during retrieval. Use COLLECTION=askabhi_bge_m3 for the new index. Leave the old E5 collection separate. The sync writes passage text and metadata to Qdrant. A chat sends the question and retrieved evidence to Groq.
+3. Run the following in the same shell. Cloudflare receives approved passages during indexing and up to three rewritten search queries during retrieval. Use COLLECTION=askabhi_bge_m3 for the new index. Leave the old E5 collection separate. The sync writes passage text and metadata to Qdrant. Groq first interprets the question and optional last exchange, then drafts and verifies an answer against retrieved evidence. All eligible questions go through semantic search. With both model quotas exhausted, chat returns HTTP 429.
 
 ```powershell
 & $py -m askabhi.ingest
@@ -69,17 +72,6 @@ POST /api/v1/chat requires a question field, containing 1–500 characters after
 | restricted | Unsafe question or output |
 
 All three fallback statuses return a localized answer and an empty sources list. HTTP errors use a separate detail field. Expect 422 for invalid input, 429 for excessive requests, 503 for overload or provider errors and 504 for recognized timeouts.
-
-## Optional live test
-
-After configuring and indexing the reviewed corpus, run the following. This starts the app in-process and makes real provider calls that may incur charges. The test expects the supplied education document.
-
-```powershell
-$env:ASKABHI_LIVE = "1"
-try { & $py -m pytest tests/test_live.py -q } finally { Remove-Item Env:ASKABHI_LIVE }
-```
-
-If startup fails, check credentials, Workers AI permissions and the Markdown structure. For 503 responses check cluster connectivity, collection dimensions, provider quotas and model availability. For repeated insufficient_context responses check that the server and ingestion share the same files and model, then evaluate thresholds with the three live questions.
 
 ## Docker and Hugging Face Spaces
 

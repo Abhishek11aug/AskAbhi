@@ -50,7 +50,7 @@ def split_section(body: str, limit: int = 900) -> list[str]:
 
 
 def read_corpus(root: Path, model: str) -> list[Chunk]:
-    """Parse the supplied H1/H2 format and abort on incomplete documents."""
+    """Parse the supplied H1/H2/H3 format and abort on incomplete documents."""
     chunks = []
     for name in sorted(FILES):
         path = root / name
@@ -58,15 +58,34 @@ def read_corpus(root: Path, model: str) -> list[Chunk]:
             raise ValueError("Symlinked source")
         if not path.exists():
             continue
-        title, *sections = re.split(r"^##[ \t]+", path.read_text("utf-8-sig"), flags=re.M)
-        if not re.fullmatch(r"# [^\n]+", title.strip()) or not sections:
+        title, _, content = path.read_text("utf-8-sig").partition("\n")
+        if not re.fullmatch(r"# [^\n]+", title.strip()) or not re.search(r"^##[ \t]+", content, re.M):
             raise ValueError(f"Expected H1 followed by H2 sections in {name}")
-        for section in sections:
-            heading, _, body = section.partition("\n")
-            if not heading.strip() or not body.strip():
+        # Preserve an optional document introduction and qualify repeated subsection
+        # headings with their parent so each passage identifies the correct project.
+        sections = re.split(r"^(#{2,3})[ \t]+([^\n]+)$", content, flags=re.M)
+        blocks = []
+        if sections[0].strip():
+            blocks.append((title[2:].strip(), sections[0]))
+        parent = ""
+        for pos in range(1, len(sections), 3):
+            level, heading, body = sections[pos:pos + 3]
+            heading = heading.strip()
+            if not heading or (level == "###" and not parent):
+                raise ValueError(f"Invalid heading in {name}")
+            if level == "##":
+                parent = heading
+            else:
+                heading = f"{parent} / {heading}"
+            # A parent can consist entirely of nested sections.
+            if not body.strip():
+                if level == "##" and sections[pos + 3:pos + 4] == ["###"]:
+                    continue
                 raise ValueError(f"Empty section in {name}")
+            blocks.append((heading, body))
+        for heading, body in blocks:
             for i, text in enumerate(split_section(body.strip())):
-                chunks.append(Chunk(file=name, title=title[2:].strip(), heading=heading.strip(),
+                chunks.append(Chunk(file=name, title=title[2:].strip(), heading=heading,
                                     part=i, text=text, model=model))
     if not chunks:
         raise ValueError("Refusing to sync an empty corpus")

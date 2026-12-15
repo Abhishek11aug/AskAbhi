@@ -121,7 +121,7 @@ form.onsubmit = async event => {
   log.scrollTop = log.scrollHeight;
   const timer = setTimeout(() => request.abort(), 135000);
   try {
-    const response = await fetch('/api/v1/chat', {
+    const response = await fetch('/api/v1/chat/stream', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({question, previous}), signal:request.signal
     });
@@ -134,12 +134,44 @@ form.onsubmit = async event => {
       return;
     }
     if (!response.ok) throw Error();
-    const {answer, status, sources} = await response.json();
-    // Render only plain answer text, even if the response includes extra metadata.
-    if (typeof answer !== 'string' || !answer.trim()) throw Error();
-    if (pending !== request) return;
-    reply.textContent = answer;
-    previous = status === 'answered' ? {question, answer, sources} : null;
+    const stages = {planning:'Understanding…', searching:'Searching…',
+                    writing:'Writing…', checking:'Checking facts…'};
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '', answer = '', complete = false;
+    while (!complete) {
+      const {value, done} = await reader.read();
+      if (done) throw Error('Incomplete stream');
+      buffer += value;
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop();
+      for (const frame of frames) {
+        if (pending !== request) return;
+        const [event, payload] = frame.split('\n');
+        const data = JSON.parse(payload.slice(6));
+        switch (event.slice(7)) {
+          case 'progress':
+            reply.textContent = stages[data.stage] || 'Thinking…';
+            break;
+          case 'delta':
+            row.classList.remove('pending');
+            answer += data.text;
+            reply.textContent = answer;
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+              await new Promise(resolve => requestAnimationFrame(resolve));
+            break;
+          case 'done':
+            if (!answer.trim()) throw Error();
+            previous = data.status === 'answered' ? {question, answer, sources:data.sources} : null;
+            complete = true;
+            break;
+          case 'error':
+            reply.textContent = data.code === 429 ? 'The AI usage limit has been reached. Try again later.'
+              : 'Couldn’t get an answer. Please try again.';
+            if (!field.value) field.value = question;
+            return;
+        }
+      }
+    }
   } catch {
     reply.textContent = 'Couldn’t get an answer. Please try again.';
     if (pending === request && !field.value) field.value = question;

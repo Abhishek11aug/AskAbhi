@@ -1,15 +1,18 @@
 """HTTP boundary. Blocking SDK calls run in FastAPI's worker pool."""
+import json
 import httpx
 import logging
 import time
 from collections import deque
+from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
 from threading import BoundedSemaphore, Lock
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pathlib import Path
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.concurrency import iterate_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import dotenv_values
 import os
@@ -102,23 +105,64 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/v1/chat", response_model=Response)
-def chat(body: Question, request: Request) -> Response:
-    state = request.app.state
-    if not state.limiter.allow(request.client.host if request.client else "unknown"):
+def admit(request: Request) -> None:
+    peer = request.client.host if request.client else "unknown"
+    if not request.app.state.limiter.allow(peer):
         raise HTTPException(429, "Rate limit exceeded")
     if not slots.acquire(blocking=False):
         raise HTTPException(503, "Busy, try again later")
+
+
+def failure(exc: Exception) -> HTTPException:
+    log.error("Chat failure type=%s", type(exc).__name__)
+    if isinstance(exc, QuotaExceeded):
+        return HTTPException(429, "Generation quota temporarily exhausted")
+    if isinstance(exc, (APITimeoutError, httpx.TimeoutException, TimeoutError)):
+        return HTTPException(504, "Provider timeout")
+    return HTTPException(503, "Service unavailable")
+
+
+@app.post("/api/v1/chat", response_model=Response)
+def chat(body: Question, request: Request) -> Response:
+    admit(request)
     try:
-        result = state.chat.answer(body.question, body.previous)
+        result = request.app.state.chat.answer(body.question, body.previous)
         log.info("Chat status=%s", result.status)
         return result
-    except QuotaExceeded:
-        raise HTTPException(429, "Generation quota temporarily exhausted") from None
-    except (APITimeoutError, httpx.TimeoutException, TimeoutError):
-        raise HTTPException(504, "Provider timeout") from None
     except Exception as exc:
-        log.error("Chat failure type=%s", type(exc).__name__)
-        raise HTTPException(503, "Service unavailable") from None
+        raise failure(exc) from None
     finally:
         slots.release()
+
+
+def frame(event: str, **data: object) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@app.post("/api/v1/chat/stream", response_class=StreamingResponse)
+async def stream_chat(body: Question, request: Request) -> StreamingResponse:
+    """Stream progress and verified text over SSE. Never expose draft JSON."""
+    admit(request)
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            steps = request.app.state.chat.events(body.question, body.previous)
+            async for event in iterate_in_threadpool(steps):
+                if isinstance(event, str):
+                    yield frame("progress", stage=event)
+                    continue
+                for start in range(0, len(event.answer), 32):
+                    yield frame("delta", text=event.answer[start:start + 32])
+                yield frame("done", status=event.status, sources=[
+                    source.model_dump() for source in event.sources
+                ])
+                return
+        except Exception as exc:
+            error = failure(exc)
+            yield frame("error", code=error.status_code, detail=error.detail)
+        finally:
+            slots.release()
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
+    })
