@@ -24,7 +24,7 @@ def main() -> None:
     manifest = {name: name for name in ["Dockerfile", ".dockerignore", "requirements.txt"]}
     manifest["README.md"] = "SPACE.md"
     manifest["askabhi/index.html"] = "askabhi/index.html"
-    for module in "__init__ api chat documents guards index ingest schema".split():
+    for module in "__init__ api chat documents guards index ingest schema topics".split():
         name = f"askabhi/{module}.py"
         manifest[name] = name
     for file in sorted(FILES):

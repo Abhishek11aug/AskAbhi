@@ -76,6 +76,8 @@ def test_local_markdown():
 @pytest.fixture
 def bot(corpus):
     index = Mock()
+    index.chunks = {}
+    index.config.top_k = 5
     index.search.return_value = read_corpus(corpus, "test")
     return Chat(index, Mock())
 
@@ -164,3 +166,18 @@ def test_homepage():
     assert page.headers["content-type"].startswith("text/html")
     assert "/api/v1/chat" in page.text
     assert "sources" not in page.text
+
+@pytest.mark.parametrize("question,file", [
+    ("Abhishek ke bare me batao", "about_me.md"),
+    ("Abhishek ke bare me b", "about_me.md"),
+    ("Abhishek ke personal projects ke bare me batao", "personal_projects.md"),
+])
+def test_overview_recovery(bot, question, file):
+    chunk = bot.index.search.return_value[0].model_copy(update={"file": file})
+    bot.index.chunks = {chunk.point_id: chunk}
+    bot.generate = Mock(side_effect=[draft(), Verdict(supported=False)])
+    response = bot.answer(question)
+    assert response.status == "answered"
+    assert chunk.text in response.answer
+    assert response.sources[0].file == file
+    bot.index.search.assert_not_called()

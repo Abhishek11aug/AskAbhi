@@ -53,6 +53,8 @@ def test_wire_format():
         })
 
     index = Mock()
+    index.chunks = {}
+    index.config.top_k = 5
     index.search.return_value = [
         Chunk(file="about_me.md", heading="Languages", text="Abhi uses Python.",
               title="About", part=0, model="test")
