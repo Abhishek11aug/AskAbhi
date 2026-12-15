@@ -4,7 +4,7 @@ AskAbhi answers English, Hindi and Hinglish questions about Abhishek Goyal from 
 
 ## Chat interface
 
-Open http://127.0.0.1:8000/ after starting the server. Press Enter to send and Shift+Enter for a new line. New chat clears the browser view. The page shows only questions and answers. Each request is independent and the JSON API retains source metadata.
+Open http://127.0.0.1:8000/ after starting the server. Press Enter to send and Shift+Enter for a new line. New chat clears the browser view and its one-turn memory. The previous answered exchange stays in page memory and is submitted with the next question. Reloading clears it. The page shows only questions and answers. Each request is independent and the JSON API retains source metadata.
 
 ## Render
 
@@ -49,7 +49,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/chat -Method Post -ContentType 'a
 
 GET /health returns `{"status":"ok"}` after startup. This is a liveness check and makes no provider calls.
 
-POST /api/v1/chat takes one JSON field, question, containing 1–500 characters after trimming. Each request stands alone. An illustrative response to an English education question follows.
+POST /api/v1/chat requires a question field, containing 1–500 characters after trimming. An optional previous object contains the last question and answer. An illustrative response to an English education question follows.
 
 ```json
 {

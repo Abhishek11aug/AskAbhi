@@ -71,3 +71,7 @@ Offline tests cover parsing, local Qdrant reconciliation, failed uploads, stale 
 ## Overview questions
 
 Broad introduction, project, education, skill and experience requests use screened sections from the matching local Markdown file. This avoids relying on cross-language similarity to list an entire topic. The usual evidence and verification checks apply. If generation fails or returns insufficient context, a known overview can show complete English source sentences with a localized introduction. Specific questions continue through vector retrieval.
+
+## One-turn context
+
+The browser holds a single answered question and reply in memory, cleared on reset or reload. The API screens prior content before resolving follow-ups. The next request can send this context to Groq and include a bounded excerpt in the Cloudflare search query. Prior replies cannot serve as evidence. The server keeps no shared conversation history.

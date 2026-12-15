@@ -7,40 +7,64 @@ from .guards import language, normalize, unsafe
 from .schema import Response, Source
 
 
+# Only broad questions composed of topic words and conversational fillers qualify
+# for the extractive fallback. Specific claims must still pass semantic retrieval.
+TOPICS = {
+    "about_me.md": "intro introduction profile bio background परिचय",
+    "personal_projects.md": "project projects प्रोजेक्ट प्रोजेक्ट्स",
+    "experience.md": "experience internship internships अनुभव",
+    "technical_skills.md": "skills skill stack कौशल",
+    "education.md": "education studies padhai padhayi शिक्षा पढ़ाई",
+    "hobbies.md": "hobbies hobby hobbie hobies hobbys shauk शौक",
+    "interests.md": "interests interest intrest intrests interesets रुचि रुचियां रुचियाँ",
+    "achievements.md": "achievements achievement",
+}
+FILLERS = set("""
+hello hi hey ai please can could you tell me us something about show list give what who
+is are his him of and or also has did he built work personal side technical professional
+tech some the a an in detail details abhishek abhisheks goyal abhi your yourself
+ke ki ka uski uske uska iski iske iska bare baare mein mai batao btao bataiye bataye
+bata batana b kya hai hain kaun aur thoda bhi wagera vagera wagaira waqera etc
+अभिषेक के की का बारे में और बताओ बताइए है हैं कौन उनके उसकी उसके क्या
+""".split())
+
+
 def overview(question: str, chunks: Iterable[Chunk], limit: int) -> list[Chunk]:
-    """Use exact topic matches for overviews. Leave specific questions to vector search."""
-    text = normalize(question).strip(" .!?।")
-    if text in {"what are abhishek's technical skills", "what are abhisheks technical skills"}:
-        text = "skills"
-    if text == "what projects has abhishek built":
-        text = "projects"
-    text = re.sub(r"^(please |can you |please can you )", "", text)
-    text = re.sub(r"^(tell me (about )?|what (are|is) |show me |list |who is )", "", text)
-    text = re.sub(r"^(abhishek( goyal)?|abhi|his|your|uske|अभिषेक)('s| ke| ki| ka| के| की)?( |$)", "", text)
-    text = re.sub(r"(?:^| )(?:(?:ke |के )?(?:ba+re (?:me|mein|mai)|बारे में) ?)?"
-                  r"(?:b|batao|btao|bataye|bataiye|बताओ|बताइए|kya hai[n]?)$", "", text)
-    if text in {"", "about", "intro", "introduction", "kaun hai", "कौन है"}:
-        if not re.search(r"abhishek|\babhi\b|अभिषेक|yourself", normalize(question)):
-            return []
-        file = "about_me.md"
-    elif re.fullmatch(r"(personal |side )?projects?|पर्सनल प्रोजेक्ट्स|प्रोजेक्ट्स", text):
-        file = "personal_projects.md"
-    elif text in {"work experience", "experience", "professional experience"}:
-        file = "experience.md"
-    elif text in {"skills", "technical skills", "tech stack"}:
-        file = "technical_skills.md"
-    elif text in {"education", "education background"}:
-        file = "education.md"
-    else:
+    """Balance broad topic matches so one document cannot consume all slots."""
+    text = re.sub(r"['’]s\b", "", normalize(question))
+    words = set(re.sub(r"[.,!?।:/&+()-]", " ", text).split())
+    remaining = words - FILLERS
+    files = []
+    for name, aliases in TOPICS.items():
+        matched = remaining.intersection(aliases.split())
+        if matched:
+            files.append(name)
+            remaining -= matched
+    if remaining:
         return []
-    return [c for c in chunks if c.file == file and not unsafe(c.passage, document=True)][:limit]
+    if not files and words.intersection({"abhishek", "abhi", "अभिषेक", "yourself"}):
+        files.append("about_me.md")
+    elif files and re.search(r"(?:ba+re (?:me|mein|mai) (?:batao|btao)|about abhishek) .+", text):
+        if "about_me.md" not in files:
+            files.insert(0, "about_me.md")
+    if "personal_projects.md" in files and "work" in words:
+        files[files.index("personal_projects.md")] = "work_projects.md"
+    groups = {name: [] for name in files}
+    for c in chunks:
+        if c.file in groups and not unsafe(c.passage, document=True):
+            groups[c.file].append(c)
+    # The second hobbies section contains music, distinct from technical interests.
+    if "hobbies.md" in groups:
+        groups["hobbies.md"].sort(key=lambda c: "music" not in c.heading.lower())
+    return [group[i] for i in range(limit) for group in groups.values() if i < len(group)][:limit]
 
 
-def excerpts(question: str, chunks: list[Chunk]) -> Response | None:
+def excerpts(question: str, chunks: list[Chunk], *, detailed: bool = False) -> Response | None:
     """Fallback for a known overview only. Preserve complete source sentences and dates."""
     lines, sources = [], []
     for c in chunks:
-        sentence = re.split(r"(?<=\.)\s+(?=[A-Z])", c.text, maxsplit=1)[0]
+        sentences = re.split(r"(?<=\.)\s+(?=[A-Z])", c.text)
+        sentence = " ".join(sentences[:2 if detailed else 1])
         if c.part or not sentence.endswith(".") or unsafe(sentence):
             continue
         if sum(map(len, lines)) + len(sentence) > 2600:

@@ -71,6 +71,7 @@ main.active{padding-bottom:max(18px,env(safe-area-inset-bottom))}
 const get = selector => document.querySelector(selector);
 const main = get('main'), form = get('form'), field = get('textarea'), log = get('#log');
 let pending = null;
+let previous = null;
 function resize() {
   field.style.height = 'auto';
   field.style.height = field.scrollHeight + 'px';
@@ -91,6 +92,7 @@ get('nav').onclick = event => {
 };
 get('#reset').onclick = () => {
   pending?.abort();
+  previous = null;
   pending = null;
   log.replaceChildren();
   main.classList.remove('active');
@@ -121,17 +123,19 @@ form.onsubmit = async event => {
   try {
     const response = await fetch('/api/v1/chat', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({question}), signal:request.signal
+      body: JSON.stringify({question, previous}), signal:request.signal
     });
     if (response.status === 429) {
       reply.textContent = 'Please wait a minute before asking again.';
       return;
     }
     if (!response.ok) throw Error();
-    const {answer} = await response.json();
+    const {answer, status} = await response.json();
     // Render only plain answer text, even if the response includes extra metadata.
     if (typeof answer !== 'string' || !answer.trim()) throw Error();
+    if (pending !== request) return;
     reply.textContent = answer;
+    previous = status === 'answered' ? {question, answer} : null;
   } catch {
     reply.textContent = 'Couldn’t get an answer. Please try again.';
     if (pending === request && !field.value) field.value = question;

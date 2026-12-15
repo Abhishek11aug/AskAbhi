@@ -109,7 +109,7 @@ def chat(body: Question, request: Request) -> Response:
     if not slots.acquire(blocking=False):
         raise HTTPException(503, "Busy, try again later")
     try:
-        result = state.chat.answer(body.question)
+        result = state.chat.answer(body.question, body.previous)
         log.info("Chat status=%s", result.status)
         return result
     except (APITimeoutError, httpx.TimeoutException, TimeoutError):
