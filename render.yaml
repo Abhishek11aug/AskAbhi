@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: askabhi
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: COLLECTION
+        value: askabhi_bge_m3
+      - key: EMBED_MODEL
+        value: "@cf/baai/bge-m3"
+      - key: CHAT_MODEL
+        value: openai/gpt-oss-120b
+      - key: MIN_SCORE
+        value: "0.45"
+      - key: MAX_TOKENS
+        value: "1536"

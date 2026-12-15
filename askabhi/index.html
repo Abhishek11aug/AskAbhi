@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AskAbhi · Abhishek Goyal</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#202028;--purple:#6748db;--muted:#696976;--line:#e5e4eb}
+body{margin:0;font:16px/1.6 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#fcfcfe;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px clamp(16px,4vw,48px)}
+.brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:650;letter-spacing:-.8px}
+svg{display:block;flex:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.logo{width:34px;height:34px}
+button,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;background:white;border:1px solid var(--line);padding:9px 15px;border-radius:24px;font-size:14px;line-height:1.4;transition:background .15s}
+button:hover{background:#f1eefc}
+button:focus-visible{outline:3px solid #aa9bf0;outline-offset:2px}
+main{width:min(740px,calc(100% - 32px));margin:0 auto;display:flex;flex-direction:column;flex:1;min-height:0;justify-content:center;padding-bottom:9vh}
+#intro{text-align:center;margin-bottom:29px}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;line-height:1.17;font-weight:600;margin:0 0 12px}
+h1 span{color:var(--purple)}
+p{margin:0;color:var(--muted)}
+form{border:1px solid #dbd9e5;background:white;border-radius:25px;padding:15px 14px 12px 21px;box-shadow:0 5px 24px #352a6410,0 1px 3px #352a6407}
+form:focus-within{border-color:#aa9de5}
+textarea{width:100%;padding:0;resize:none;border:0;outline:none;display:block;line-height:25px;max-height:125px;background:transparent}
+textarea::placeholder{color:#858391}
+.controls{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+small{color:var(--muted);font-size:12px;letter-spacing:.01em}
+#send{background:var(--purple);border:0;color:white;width:40px;height:40px;padding:0}
+#send:hover{background:#5134c2}
+#send:disabled{background:#e8e6ee;color:#858093;cursor:default}
+#send svg{width:22px;height:22px}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin:22px 0 0}
+nav svg{color:var(--purple);width:17px}
+#log{display:none;overflow:auto;min-height:0;flex:1;padding:22px 6px;scrollbar-width:thin}
+.active #log{display:block}
+.active #intro,.active nav{display:none}
+main.active{padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.message{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 26px}
+.user{background:#eeebfb;padding:11px 18px;border-radius:20px 20px 4px 20px;width:fit-content;max-width:85%;margin-left:auto}
+.reply{display:flex;gap:12px;align-items:flex-start}
+.reply svg{width:27px;height:27px}
+.reply div{min-width:0}
+.pending{color:var(--muted)}
+@media(max-width:520px){header{padding:15px 16px}main{padding-bottom:4vh}nav{gap:7px}nav button{padding:8px 11px;font-size:13px}p{font-size:15px}small{font-size:11px}}
+@media(max-height:480px){main:not(.active){justify-content:flex-start;overflow:auto}#intro{margin-bottom:12px}nav{margin-top:10px}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="11" fill="#6748db" stroke="none"/><path d="M9 25 16 10h3l7 15M12 20h11" stroke="white" stroke-width="2.6"/><path d="M26 7v6m-3-3h6" stroke="white"/></svg>AskAbhi</div>
+<button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
+</header>
+<main>
+<section id="intro"><h1>Curious about <span>Abhishek?</span></h1><p>Ask about his work, projects, skills or interests.</p></section>
+<section id="log" role="log" aria-label="Conversation" aria-live="polite"></section>
+<form>
+<textarea rows="1" maxlength="500" aria-label="Your question" placeholder="Ask a question…" required></textarea>
+<div class="controls"><small>English · हिन्दी · Hinglish</small>
+<button id="send" aria-label="Send question" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div>
+</form>
+<nav aria-label="Suggested questions">
+<button data-question="What projects has Abhishek built?"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3z"/></svg>Projects</button>
+<button data-question="What is Abhishek's work experience?"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 12h18M12 11v3"/></svg>Experience</button>
+<button data-question="What are Abhishek's technical skills?"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Skills</button>
+<button data-question="Where did Abhishek study?"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 10 10-5 10 5-10 5zM6 12v5q6 5 12 0v-5m4-2v7"/></svg>Education</button>
+</nav>
+</main>
+<script>
+const get = selector => document.querySelector(selector);
+const main = get('main'), form = get('form'), field = get('textarea'), log = get('#log');
+let pending = null;
+function resize() {
+  field.style.height = 'auto';
+  field.style.height = field.scrollHeight + 'px';
+  get('#send').disabled = !!pending || !field.value.trim();
+}
+field.oninput = resize;
+field.onkeydown = event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
+};
+get('nav').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  field.value = button.dataset.question;
+  form.requestSubmit();
+};
+get('#reset').onclick = () => {
+  pending?.abort();
+  pending = null;
+  log.replaceChildren();
+  main.classList.remove('active');
+  field.value = '';
+  resize();
+  field.focus();
+};
+form.onsubmit = async event => {
+  event.preventDefault();
+  const question = field.value.trim();
+  if (!question || pending) return;
+  const request = new AbortController();
+  pending = request;
+  main.classList.add('active');
+  const bubble = document.createElement('div');
+  bubble.className = 'message user';
+  bubble.textContent = question;
+  const row = document.createElement('div');
+  row.className = 'message reply pending';
+  const reply = document.createElement('div');
+  reply.textContent = 'Thinking…';
+  row.append(get('.logo').cloneNode(true), reply);
+  log.append(bubble, row);
+  field.value = '';
+  resize();
+  log.scrollTop = log.scrollHeight;
+  const timer = setTimeout(() => request.abort(), 135000);
+  try {
+    const response = await fetch('/api/v1/chat', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({question}), signal:request.signal
+    });
+    if (response.status === 429) {
+      reply.textContent = 'Please wait a minute before asking again.';
+      return;
+    }
+    if (!response.ok) throw Error();
+    const {answer} = await response.json();
+    // Render only plain answer text, even if the response includes extra metadata.
+    if (typeof answer !== 'string' || !answer.trim()) throw Error();
+    reply.textContent = answer;
+  } catch {
+    reply.textContent = 'Couldn’t get an answer. Please try again.';
+    if (pending === request && !field.value) field.value = question;
+  } finally {
+    clearTimeout(timer);
+    if (pending === request) {
+      pending = null;
+      row.classList.remove('pending');
+      resize();
+      row.scrollIntoView({block:'nearest'});
+    }
+  }
+};
+</script>
+</body>
+</html>
