@@ -7,7 +7,7 @@ from dotenv import dotenv_values
 from huggingface_hub import CommitOperationAdd, HfApi
 
 from askabhi.documents import FILES, read_corpus
-from askabhi.guards import unsafe
+from askabhi.guards import unsafe_chunk
 from askabhi.schema import Settings
 
 
@@ -19,7 +19,7 @@ def main() -> None:
     if not config.groq_api_key or not config.cloudflare_api_token or not config.cloudflare_account_id:
         raise ValueError("Check credentials")
     chunks = read_corpus(Path("knowledge_base"), config.embed_model)
-    if any(unsafe(c.passage) for c in chunks):
+    if any(unsafe_chunk(c) for c in chunks):
         raise ValueError("Unsafe document")
     manifest = {name: name for name in ["Dockerfile", ".dockerignore", "requirements.txt"]}
     manifest["README.md"] = "SPACE.md"

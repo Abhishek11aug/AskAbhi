@@ -100,6 +100,24 @@ get('#reset').onclick = () => {
   resize();
   field.focus();
 };
+// Only turn complete, evidence-checked URLs and email addresses into anchors after the final event.
+function showAnswer(element, text) {
+  const parts = text.split(/(https:\/\/[^\s<>"']+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/gu);
+  element.replaceChildren();
+  for (const [index, part] of parts.entries()) {
+    if (index % 2 === 0) {
+      element.append(part);
+      continue;
+    }
+    const link = document.createElement('a');
+    const email = !part.startsWith('https://');
+    link.href = email ? 'mailto:' + part : part;
+    link.textContent = part;
+    if (!email) link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    element.append(link);
+  }
+}
 form.onsubmit = async event => {
   event.preventDefault();
   const question = field.value.trim();
@@ -161,6 +179,7 @@ form.onsubmit = async event => {
             break;
           case 'done':
             if (!answer.trim()) throw Error();
+            if (data.status === 'answered') showAnswer(reply, answer);
             previous = data.status === 'answered' ? {question, answer, sources:data.sources} : null;
             complete = true;
             break;
