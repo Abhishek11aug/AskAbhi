@@ -97,15 +97,23 @@ class Chat:
         )
         if follow and not short and overview(question, self.index.chunks.values(), self.index.config.top_k):
             follow = False
+        if short and not previous:
+            return Response(status="insufficient_context", answer="Which topic would you like me to explain in detail?")
         if follow and (unsafe(previous.question) or unsafe(previous.answer)):
             return decline(question, "restricted")
         topic = previous.question if follow and short else question
         direct = overview(topic, self.index.chunks.values(), self.index.config.top_k)
+        if follow and short and not direct:
+            # A second "in detail" has no subject. Resolve only known local references.
+            refs = {(s.file, s.heading) for s in previous.sources}
+            direct = [c for c in self.index.chunks.values()
+                      if (c.file, c.heading) in refs and not unsafe(c.passage, document=True)]
+            direct = direct[:self.index.config.top_k]
         query = question
         lang = language(question)
         data = {"question": question}
         if follow:
-            data["previous"] = previous.model_dump()
+            data["previous"] = previous.model_dump(exclude={"sources"})
             if short and lang == 0:
                 lang = language(previous.question)
             # Keep the query bounded and prioritize the new question for specific references.

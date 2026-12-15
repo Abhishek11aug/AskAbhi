@@ -74,4 +74,4 @@ Broad introduction, project, education, skill and experience requests use screen
 
 ## One-turn context
 
-The browser holds a single answered question and reply in memory, cleared on reset or reload. The API screens prior content before resolving follow-ups. The next request can send this context to Groq and include a bounded excerpt in the Cloudflare search query. Prior replies cannot serve as evidence. The server keeps no shared conversation history.
+The browser holds a single answered question and reply in memory, cleared on reset or reload. The API screens prior content before resolving follow-ups. The next request can send this context to Groq and include a bounded excerpt in the Cloudflare search query. Prior replies cannot serve as evidence. For repeated follow-ups, references can select matching local sections. Unknown references are ignored. The server keeps no shared conversation history.

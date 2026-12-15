@@ -93,7 +93,8 @@ async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse
 @app.get("/", include_in_schema=False)
 async def home() -> FileResponse:
     """Serve the chat page on the same origin as the API."""
-    return FileResponse(Path(__file__).with_name("index.html"), media_type="text/html")
+    return FileResponse(Path(__file__).with_name("index.html"), media_type="text/html",
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")

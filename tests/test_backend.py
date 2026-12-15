@@ -165,7 +165,7 @@ def test_homepage():
     assert page.status_code == 200
     assert page.headers["content-type"].startswith("text/html")
     assert "/api/v1/chat" in page.text
-    assert "sources" not in page.text
+    assert "reply.textContent = answer" in page.text
 
 @pytest.mark.parametrize("question,file", [
     ("Abhishek ke bare me batao", "about_me.md"),
@@ -194,7 +194,7 @@ def test_follow_up_uses_previous_only_as_context(bot):
     assert response.status == "answered"
     assert response.sources[0].file == "personal_projects.md"
     prompt = bot.generate.call_args_list[0].args[1]
-    assert prompt["previous"] == previous.model_dump()
+    assert prompt["previous"] == previous.model_dump(exclude={"sources"})
     assert previous.answer not in prompt["passages"]["1"]
     assert previous.answer not in bot.generate.call_args.args[1]["quotes"]
     bot.index.search.assert_not_called()
@@ -225,3 +225,17 @@ def test_multiple_topics_and_typo(bot):
     q = "Hello AI Abhishek ke bare me batao uski hobbies and intrest wagera"
     assert [c.file for c in overview(q, chunks, 3)] == files
     assert not overview("What is his favourite sports team?", chunks, 3)
+
+def test_repeated_follow_up_reuses_only_local_evidence(bot):
+    from askabhi.schema import PreviousTurn, Source
+
+    chunk = bot.index.search.return_value[0]
+    bot.index.chunks = {chunk.point_id: chunk}
+    previous = PreviousTurn(question="in detail", answer="He uses Python.",
+                            sources=[Source(file=chunk.file, heading=chunk.heading),
+                                     Source(file="unknown.md", heading="Unknown")])
+    bot.generate = Mock(side_effect=[draft(), Verdict(supported=True)])
+    response = bot.answer("in detail", previous)
+    assert response.sources == [previous.sources[0]]
+    assert "sources" not in bot.generate.call_args_list[0].args[1]["previous"]
+    bot.index.search.assert_not_called()

@@ -24,22 +24,23 @@ class Settings(BaseSettings):
     kb: Path = Path("knowledge_base")
 
 
+class Source(BaseModel):
+    file: str = Field(max_length=120)
+    heading: str = Field(max_length=500)
+
+
 class PreviousTurn(BaseModel):
     """One optional browser-supplied turn, used only to resolve references."""
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=500)
     answer: str = Field(min_length=1, max_length=3000)
+    sources: list[Source] = Field(default_factory=list, max_length=12)
 
 
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=500)
     previous: PreviousTurn | None = None
-
-
-class Source(BaseModel):
-    file: str
-    heading: str
 
 
 class Response(BaseModel):

@@ -4,7 +4,7 @@ AskAbhi answers English, Hindi and Hinglish questions about Abhishek Goyal from 
 
 ## Chat interface
 
-Open http://127.0.0.1:8000/ after starting the server. Press Enter to send and Shift+Enter for a new line. New chat clears the browser view and its one-turn memory. The previous answered exchange stays in page memory and is submitted with the next question. Reloading clears it. The page shows only questions and answers. Each request is independent and the JSON API retains source metadata.
+Open http://127.0.0.1:8000/ after starting the server. Press Enter to send and Shift+Enter for a new line. New chat clears the browser view and its one-turn memory. The previous answered exchange, including its hidden source references, stays in page memory and is submitted with the next question. Reloading clears it. The page shows only questions and answers. Each request is independent and the JSON API retains source metadata.
 
 ## Render
 

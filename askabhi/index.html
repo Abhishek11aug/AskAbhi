@@ -130,12 +130,12 @@ form.onsubmit = async event => {
       return;
     }
     if (!response.ok) throw Error();
-    const {answer, status} = await response.json();
+    const {answer, status, sources} = await response.json();
     // Render only plain answer text, even if the response includes extra metadata.
     if (typeof answer !== 'string' || !answer.trim()) throw Error();
     if (pending !== request) return;
     reply.textContent = answer;
-    previous = status === 'answered' ? {question, answer} : null;
+    previous = status === 'answered' ? {question, answer, sources} : null;
   } catch {
     reply.textContent = 'Couldn’t get an answer. Please try again.';
     if (pending === request && !field.value) field.value = question;
