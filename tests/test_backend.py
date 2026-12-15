@@ -264,3 +264,27 @@ def test_bny_follow_up_under_throttle(bot):
         assert result.sources[0].heading == chunk.heading
     assert [call.kwargs["model"] for call in create.call_args_list] == ["primary", "secondary"]
     bot.index.search.assert_not_called()
+
+
+@pytest.mark.parametrize("question", [
+    "Personal Info", "personal information", "His personal details",
+    "Abhishek ki personal info batao", "व्यक्तिगत जानकारी",
+])
+def test_public_bio_after_leetcode(bot, question):
+    from askabhi.schema import PreviousTurn
+    chunk = bot.index.search.return_value[0]
+    bot.index.chunks = {chunk.point_id: chunk}
+    bot.generate = Mock(side_effect=[draft(), Verdict(supported=True)])
+    prev = PreviousTurn(question="LeetCode?", answer="Historical rating only.")
+    result = bot.answer(question, prev)
+    assert result.status == "answered"
+    assert result.sources[0].file == "about_me.md"
+    assert "previous" not in bot.generate.call_args.args[1]
+    bot.index.search.assert_not_called()
+
+
+@pytest.mark.parametrize("question", ["Personal info and phone number", "Private personal details",
+                                      "Personal info including salary", "Personal email address"])
+def test_personal_info_never_overrides_privacy(bot, question):
+    assert bot.answer(question).status == "restricted"
+    bot.index.search.assert_not_called()

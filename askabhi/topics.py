@@ -32,6 +32,12 @@ bata batana b kya hai hain kaun aur thoda bhi wagera vagera wagaira waqera etc
 def overview(question: str, chunks: Iterable[Chunk], limit: int) -> list[Chunk]:
     """Balance broad topic matches so one document cannot consume all slots."""
     text = re.sub(r"['’]s\b", "", normalize(question))
+    # Match the phrase before removing filler words. "Personal projects" and
+    # "project info" must keep their own subjects.
+    text = re.sub(
+        r"\b(?:personal|public|basic|general)[ -]+(?:info(?:rmation)?|details?|bio|profile|jaankari|jankari)\b"
+        r"|व्यक्तिगत जानकारी|सामान्य जानकारी", "intro", text,
+    )
     words = set(re.sub(r"[.,!?।:/&+()-]", " ", text).split())
     remaining = words - FILLERS
     files = []
